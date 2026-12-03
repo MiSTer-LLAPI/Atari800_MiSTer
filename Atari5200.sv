@@ -25,7 +25,9 @@ module emu
 );
 
 assign ADC_BUS  = 'Z;
+`ifndef ATARI5200_LLAPI
 assign USER_OUT = '1;
+`endif
 assign {UART_RTS, UART_TXD, UART_DTR} = 0;
 assign {DDRAM_CLK, DDRAM_BURSTCNT, DDRAM_ADDR, DDRAM_DIN, DDRAM_BE, DDRAM_RD, DDRAM_WE} = '0;
 assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
@@ -299,6 +301,28 @@ wire joy_d2ena = ~&joya_1;
 wire joy_d3ena = ~&joya_2;
 wire joy_d4ena = ~&joya_3;
 
+`ifdef ATARI5200_LLAPI
+wire [103:0] llapi_report0, llapi_report1;
+wire [1:0] llapi_report_valid;
+wire [31:0] llapi_joy0, llapi_joy1;
+wire [15:0] llapi_axes0, llapi_axes1;
+llapi_raw_bridge llapi_bridge (
+    .clk_50m(CLK_50M), .clk_sys(clk_sys), .reset_async(RESET || !locked),
+    .osd_active(OSD_STATUS), .vblank(VBlank_o), .user_in(USER_IN), .user_out(USER_OUT),
+    .report_valid(llapi_report_valid), .report0(llapi_report0), .report1(llapi_report1)
+);
+// Compose physical ports before the existing player swap. P1 retains its
+// original mouse/USB source wherever the selected controller lacks motion.
+atari5200_llapi_inputs llapi_inputs (
+    .clk_sys(clk_sys), .reset(RESET || !locked),
+    .report_valid(llapi_report_valid), .report0(llapi_report0), .report1(llapi_report1),
+    .usb_joy0({11'd0,j0 & {17'h1ffff,{4{joy_d1ena}}}}),
+    .usb_joy1({11'd0,joy_1 & {17'h1ffff,{4{joy_d2ena}}}}),
+    .usb_axes0({ay,ax}), .usb_axes1(joya_1),
+    .joy0(llapi_joy0), .joy1(llapi_joy1), .axes0(llapi_axes0), .axes1(llapi_axes1)
+);
+`endif
+
 wire cpu_halt;
 
 wire [15:0] laudio, raudio;
@@ -360,6 +384,16 @@ atari5200top atari5200top
 
 	.PS2_KEY(ps2_key),
 
+`ifdef ATARI5200_LLAPI
+    .JOY1X(status[5] ? llapi_axes1[7:0] : llapi_axes0[7:0]),
+    .JOY1Y(status[5] ? llapi_axes1[15:8] : llapi_axes0[15:8]),
+    .JOY2X(status[5] ? llapi_axes0[7:0] : llapi_axes1[7:0]),
+    .JOY2Y(status[5] ? llapi_axes0[15:8] : llapi_axes1[15:8]),
+    .JOY3X(joya_2[7:0]), .JOY3Y(joya_2[15:8]),
+    .JOY4X(joya_3[7:0]), .JOY4Y(joya_3[15:8]),
+    .JOY1(status[5] ? llapi_joy1[20:0] : llapi_joy0[20:0]),
+    .JOY2(status[5] ? llapi_joy0[20:0] : llapi_joy1[20:0]),
+`else
 	.JOY1X(status[5] ? joya_1[7:0] : ax),
 	.JOY1Y(status[5] ? joya_1[15:8] : ay),
 	.JOY2X(status[5] ? ax : joya_1[7:0]),
@@ -371,6 +405,7 @@ atari5200top atari5200top
 
 	.JOY1((status[5] ? joy_1 : j0) & {17'b11111111111111111, {4{joy_d1ena}}}),
 	.JOY2((status[5] ? j0 : joy_1) & {17'b11111111111111111, {4{joy_d2ena}}}),
+`endif
 	.JOY3(joy_2 & {17'b11111111111111111, {4{joy_d3ena}}}),
 	.JOY4(joy_3 & {17'b11111111111111111, {4{joy_d4ena}}})
 );

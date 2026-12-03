@@ -1,0 +1,6 @@
+# Dedicated experimental LLAPI variant; all original core settings are inherited.
+source Atari5200.qsf
+set_global_assignment -name VERILOG_MACRO "ATARI5200_LLAPI=1"
+set_global_assignment -name QIP_FILE llapi/llapi.qip
+set_global_assignment -name SYSTEMVERILOG_FILE llapi/rtl/atari5200_llapi_inputs.sv
+source llapi/cdc_assignments.qsf
